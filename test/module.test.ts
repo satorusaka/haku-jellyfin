@@ -21,9 +21,6 @@ const session = (device: string, user: typeof robin, item: object, position: num
 })
 // Jellyfin lists the API key itself, and screens that are only open.
 const idle = [{ DeviceId: 'key', DeviceName: 'Jellyfin Server', Client: 'Haku' }, { DeviceId: 'phone', DeviceName: 'Phone', Client: 'Findroid', UserId: 'u1', UserName: 'Robin' }]
-const seen = '2026-12-23T20:00:00.0000000Z'
-const devices = [{ Id: 'tv', Name: 'Living room TV', LastUserName: 'Robin', DateLastActivity: seen }, { Id: 'c1', Name: 'Chrome', LastUserName: 'Robin', DateLastActivity: seen },
-  { Id: 'c2', Name: 'Chrome', LastUserName: 'Sam', DateLastActivity: seen }, { Id: 'old', Name: 'Old phone', DateLastActivity: '2026-01-01T00:00:00Z' }]
 const disk = { FreeSpace: 3.2e12, UsedSpace: 8.8e12 }
 
 type Answers = Record<string, unknown>
@@ -37,7 +34,7 @@ const start = (answers: Answers = {}, answer?: (request: ModuleRequest) => Respo
     if (made) return made
     const user = searchParams.get('userId')
     const found: Answers = {
-      '/System/Info/Public': { ServerName: 'Attic' }, '/Users': [robin, sam, { Id: 'u3', Name: 'Gone', Policy: { IsDisabled: true } }], '/Devices': { Items: devices }, '/Sessions': idle,
+      '/System/Info/Public': { ServerName: 'Attic' }, '/Users': [robin, sam, { Id: 'u3', Name: 'Gone', Policy: { IsDisabled: true } }], '/Sessions': idle,
       '/UserItems/Resume': { Items: [] }, '/Shows/NextUp': { Items: [] }, '/Items/Latest': [],
       '/Items/Counts': { MovieCount: 412, SeriesCount: 58, EpisodeCount: 2914, SongCount: 6120 }, '/Items': { Items: [] }, '/System/Info/Storage': { Libraries: [{ Folders: [disk] }, { Folders: [disk] }] }, ...answers,
     }
@@ -56,14 +53,19 @@ async function delivered(module: Awaited<ReturnType<typeof start>>, done: (repor
   return reports
 }
 
-test('lists the server, its people and their screens, and sends the key only to Jellyfin', async () => {
+test('lists the server and its people, and sends the key only to Jellyfin', async () => {
   await using module = await start()
   assert.deepEqual((await module.catalog()).map(({ key, label, partOf }) => [key, label, partOf]), [
     ['server', 'Attic', undefined], ['user:u1', 'Robin', 'server'], ['user:u2', 'Sam', 'server'],
-    ['device:tv', 'Living room TV', 'server'], ['device:c1', 'Chrome · Robin', 'server'], ['device:c2', 'Chrome · Sam', 'server'],
   ])
   await module.refresh()
   assert.ok(module.requests.every(({ url, method, headers }) => url.origin === at && method === 'GET' && headers.authorization === 'MediaBrowser Token="made-up-key"'))
+})
+
+test('keeps to names Haku accepts, without control characters or half an emoji', async () => {
+  await using module = await start({ '/Users': [{ Id: 'u1', Name: `Robin\u0007${'🎬'.repeat(90)}` }] })
+  const { label } = (await module.catalog())[1]!
+  assert.ok(label.startsWith('Robin ') && label.length <= 120 && !/[\p{Cc}\p{Cs}]/u.test(label), label)
 })
 
 test('reports who is watching, with paused ones last', async () => {
@@ -86,30 +88,18 @@ test('reports who is watching, with paused ones last', async () => {
 test('reports nobody watching', async () => {
   await using module = await start()
   await module.catalog()
-  const reports = await module.refresh(['server', 'device:tv'])
+  const reports = await module.refresh(['server'])
   assert.deepEqual([value(reports, 'server', 'watching').count, value(reports, 'server', 'watching').still], [0, null])
-  assert.equal(value(reports, 'device:tv', 'media.playback.v1').state, 'idle')
 })
 
 test('manages with live TV, which has no length or picture, and with music', async () => {
   const song = { Id: 'a1', Name: 'Tidewater', Type: 'Audio', Artists: ['The Moorings'], Album: 'Low Water', AlbumId: 'al', AlbumPrimaryImageTag: 'alp', RunTimeTicks: minutes(4) }
   await using module = await start({ '/Sessions': [session('tv', robin, { Id: 't1', Name: 'Channel 5', Type: 'TvChannel' }, 0, {}, { TranscodingInfo: null }), session('c2', sam, song, 1)] })
   await module.catalog()
-  const reports = await module.refresh(['server', 'device:tv', 'device:c2'])
+  const reports = await module.refresh(['server'])
   const { items: [channel, music] } = value(reports, 'server', 'watching')
   assert.deepEqual([channel.title, channel.percent, channel.left, channel.poster], ['Channel 5', null, '', null])
   assert.deepEqual([music.title, music.percent, music.poster], ['Tidewater', 25, `${at}/Items/al/Images/Primary?maxHeight=300&tag=alp`])
-  const player = value(reports, 'device:c2', 'media.playback.v1')
-  assert.deepEqual([player.title, player.artist, player.album, player.duration, player.position], ['Tidewater', 'The Moorings', 'Low Water', 240, 60])
-  assert.equal(value(reports, 'device:tv', 'media.playback.v1').duration, null)
-})
-
-test('reports a screen as a media player', async () => {
-  await using module = await start({ '/Sessions': [session('tv', robin, episode('e4'), 30, { IsPaused: true })] })
-  await module.catalog()
-  const { supports, ...player } = value(await module.refresh(['device:tv']), 'device:tv', 'media.playback.v1')
-  assert.deepEqual(player, { state: 'paused', title: 'The Tide Turns', artist: 'Harbour Lights · S1 E4', album: null, app: 'Jellyfin', artwork: `${at}/Items/e4/Images/Primary?maxWidth=512&tag=e4p`, duration: 2880, position: 1800, positionAt: now })
-  assert.ok(Object.values(supports).every(can => can === false))
 })
 
 test('reports what a person can continue, then their next episodes', async () => {
@@ -168,21 +158,18 @@ test('shares one read between calls close together', async () => {
   assert.deepEqual(module.requests.slice(requests).map(({ url }) => url.pathname), ['/Sessions'])
 })
 
-test('lists again when a new screen plays or a person is added', async () => {
+test('lists again when a person is added, not when a new screen plays', async () => {
   const answers: Answers = {}
   await using module = await start(answers)
   await module.catalog()
   answers['/Sessions'] = [session('new', robin, movie('m1', 'Moss'), 1)]
   module.advance(15_000)
   await module.refresh(['server'])
-  assert.equal(module.reloads, 1)
-  assert.ok((await module.catalog()).some(({ key }) => key === 'device:new'))
-  await module.refresh(['server'])
-  assert.equal(module.reloads, 1)
+  assert.equal(module.reloads, 0)
   answers['/Users'] = [robin, sam, { Id: 'u4', Name: 'Alex' }]
   module.advance(5 * 60_000)
   await module.refresh(['server'])
-  assert.equal(module.reloads, 2)
+  assert.equal(module.reloads, 1)
 })
 
 test('follows Jellyfin live, and says only what is new', async () => {
@@ -198,22 +185,21 @@ test('follows Jellyfin live, and says only what is new', async () => {
   const playing = (position: number, state: object = {}, later = 0) => ({ MessageType: 'Sessions', Data: [...idle, session('tv', robin, episode('e4'), position, state, { LastPlaybackCheckIn: new Date(Date.parse(now) + later).toISOString() })] })
   socket.send(playing(30))
   const started = await delivered(module, reports => reports.length > 0)
-  assert.deepEqual(started.map(({ key }) => key), ['server', 'device:tv'])
-  assert.equal(started[1].value.state, 'playing')
+  assert.deepEqual(started.map(({ key }) => key), ['server'])
+  assert.equal(started[0].value.items[0].paused, false)
 
   // Two seconds on, as expected: nothing to say. Then a pause.
   socket.send(playing(30 + 2 / 60, {}, 2_000))
   await wait(100)
   assert.deepEqual(await module.deliver(), [])
   socket.send(playing(30 + 4 / 60, { IsPaused: true }, 4_000))
-  assert.equal((await delivered(module, reports => reports.length > 0)).find(({ key }) => key === 'device:tv').value.state, 'paused')
+  assert.equal((await delivered(module, reports => reports.length > 0))[0].value.items[0].paused, true)
 
   // Stopping changes what Robin can continue.
   answers['/UserItems/Resume?u1'] = { Items: [episode('e4', { UserData: { PlaybackPositionTicks: minutes(30) } })] }
   socket.send({ MessageType: 'Sessions', Data: idle })
   const stopped = await delivered(module, reports => reports.some(({ key }) => key === 'user:u1'))
   assert.equal(value(stopped, 'server', 'watching').count, 0)
-  assert.equal(value(stopped, 'device:tv', 'media.playback.v1').state, 'idle')
   assert.equal(value(stopped, 'user:u1', 'continue').detail, 'S1 E4 · 18 min left')
 
   module.advance(15_000)

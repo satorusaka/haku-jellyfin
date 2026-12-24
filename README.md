@@ -8,7 +8,6 @@ A Haku extension that shows what your own [Jellyfin](https://jellyfin.org) is pl
 - **Continue watching** (2×2, 4×2, 4×4): what one person hasn't finished, then their next episodes.
 - **Recently added** (2×2, 4×2, 4×4): the newest movies and shows that person may see.
 - **Media library** (2×2, 4×2): movies, shows, episodes and songs, what arrived this week, and free space on the media disk.
-- **Each screen as a media player**: a TV, phone or browser that plays from Jellyfin also works in Haku's own Media widget, Now playing page and cover.
 
 The widgets show the server's name beside the title. Turn off **Server name** in a widget's settings to hide it. They only show; they can't pause or start anything yet.
 
@@ -21,7 +20,7 @@ Needs a Haku that shows pictures in extension widgets (0.2.0).
 
 A Jellyfin API key has full administrator access; Jellyfin has no smaller ones. Haku encrypts it and sends it only to that address, and the extension only reads. Never commit a key to this repository.
 
-In Haku, the server is a device with its people and screens as parts. Choose a person for Continue watching and Recently added. A screen is listed when it was used in the last 90 days, and a new one appears when it first plays something.
+In Haku, the server is a device with its people as parts. Choose a person for Continue watching and Recently added.
 
 Haku follows Jellyfin over a WebSocket, so a start, pause or stop shows within seconds. Where a proxy doesn't pass WebSockets on, Haku asks every 15 seconds instead.
 

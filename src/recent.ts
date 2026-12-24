@@ -10,7 +10,7 @@ const empty = nothing('library_add', 'Nothing here yet', f('server'), f('count')
 const top = heading('library_add', 'Recently added', f('server'))
 const poster = (height: number, ...words: ((item: Item) => WidgetNode)[]) => (item: Item) => lines(4, picture(item.poster!, Math.round(height * 2 / 3), height), ...words.map(node => node(item)))
 
-const base = widget('satorusaka.jellyfin.recent', '1.0.0', 'Recently added', [shelf], {
+const base = widget('satorusaka.jellyfin.recent', '1.0.1', 'Recently added', [shelf], {
   '2x2': artwork(column(0, empty, when(spread(4, caption('library_add', 'New', f('server')), lines(2, name(f('title'), 15), quiet(f('detail'), 11, 'secondary'))), something)), { image: f('still'), fill: 'image', when: [something] }),
   '4x2': column(0, empty, when(column(8, top, columns(f('items'), { limit: 4, minWidth: 60, gap: 10, item: poster(91) })), something)),
   '4x4': column(0, empty, when(column(8, top, repeatList(f('items'), { limit: 8, columns: 4, gap: 8, item: poster(85, item => lines(1, name(item.title!, 11), quiet(item.detail!))) })), something)),

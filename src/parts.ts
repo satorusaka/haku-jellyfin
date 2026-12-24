@@ -1,5 +1,5 @@
 // What the four widgets share: their colours, the server's name and the small pieces they are made of.
-import { clip, frame, icon, image, joined, layoutPriority, level, mapClamp, modify, background, rect, scene, sceneSize, setting, stack, text, toggleSetting, when } from 'haku-sdk/widgets'
+import { clip, frame, icon, image, joined, layoutPriority, level, mapClamp, modify, rect, scene, sceneSize, setting, stack, text, toggleSetting, when } from 'haku-sdk/widgets'
 import type { WidgetNode, WidgetPredicate, WidgetRef } from 'haku-sdk/widgets'
 
 export type Item = Readonly<Record<string, WidgetRef>>
@@ -46,6 +46,6 @@ export const bar = (percent: WidgetRef, ink = 'accent', rail = 'rail', height = 
   rect(0, 0, sceneSize.width, height, rail, height / 2), rect(0, 0, mapClamp(percent, 0, 100, 0, sceneSize.width), height, ink, height / 2),
 ], { equivalent: percent, fallback: 'No position' }), frame({ width: 'fill', height }))
 
-/** What stands in for a title without a picture. */
-const blank = modify(stack({ axis: 'vertical', align: 'center', justify: 'center', fill: true }, level(icon('movie', undefined, 18), 'tertiary')), frame('fill'), background('surface'))
+/** What stands in for a title without a picture. Haku shades the box and centres this in it. */
+const blank = level(icon('movie', undefined, 18), 'tertiary')
 export const picture = (source: WidgetRef, width: number, height: number, corner = 7) => modify(image(source, blank), frame({ width, height }), clip(corner))

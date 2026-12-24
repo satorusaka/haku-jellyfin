@@ -149,10 +149,8 @@ var __module = (() => {
   var minute = 60 * second;
   var day = 24 * 60 * minute;
   var fresh = { sessions: 10 * second, shelf: 2 * minute, library: 5 * minute, list: 5 * minute };
-  var forgotten = 90 * day;
   var serverKey = "server";
   var userKey = (id) => `user:${id}`;
-  var deviceKey = (id) => `device:${id}`;
   var server = (ctx) => (ctx.settings.address.includes("://") ? ctx.settings.address : `http://${ctx.settings.address}`).replace(/\/+$/, "");
   var authorization = (ctx) => `MediaBrowser Token="${ctx.secret("apiKey")}"`;
   var lanes = Array.from({ length: 4 }, () => Promise.resolve());
@@ -181,8 +179,8 @@ var __module = (() => {
     const kept = /* @__PURE__ */ new Map();
     return {
       get(ctx, key = "") {
-        const known2 = kept.get(key);
-        if (known2 && ctx.now() - known2.at < ms) return known2.value;
+        const known = kept.get(key);
+        if (known && ctx.now() - known.at < ms) return known.value;
         const value = read(ctx, key);
         const entry = { at: ctx.now(), value };
         kept.set(key, entry);
@@ -203,16 +201,8 @@ var __module = (() => {
   var playingIn = (sessions2) => sessions2.filter((session) => Boolean(session.NowPlayingItem && session.DeviceId)).sort((a, b) => Number(a.PlayState?.IsPaused ?? false) - Number(b.PlayState?.IsPaused ?? false) || (a.UserName ?? "").localeCompare(b.UserName ?? "") || a.DeviceId.localeCompare(b.DeviceId));
   var sessions = remembered(fresh.sessions, async (ctx) => playingIn(await get(ctx, "/Sessions")));
   var list = remembered(fresh.list, async (ctx) => {
-    const [{ ServerName }, users, { Items: devices }] = await Promise.all([
-      get(ctx, "/System/Info/Public"),
-      get(ctx, "/Users"),
-      get(ctx, "/Devices")
-    ]);
-    return {
-      name: cut(ServerName || "Jellyfin", 64),
-      users: users.filter(({ Policy }) => !Policy?.IsDisabled),
-      devices: devices.filter(({ Id, DateLastActivity }) => Id && ctx.now() - Date.parse(DateLastActivity ?? "") < forgotten)
-    };
+    const [{ ServerName }, users] = await Promise.all([get(ctx, "/System/Info/Public"), get(ctx, "/Users")]);
+    return { name: cut(ServerName || "Jellyfin", 64), users: users.filter(({ Policy }) => !Policy?.IsDisabled) };
   });
   var unfinished2 = remembered(fresh.shelf, async (ctx, user) => {
     const [resume, next] = await Promise.all([
@@ -233,7 +223,7 @@ var __module = (() => {
     ]);
     return { counts, newest: newest.Items, folders: storage?.Libraries?.flatMap(({ Folders }) => Folders ?? []) ?? [] };
   });
-  var cut = (words2, length) => words2.length > length ? `${words2.slice(0, length - 1).trimEnd()}\u2026` : words2;
+  var cut = (words2, length) => (words2.length > length ? `${words2.slice(0, length - 1).trimEnd()}\u2026` : words2).replace(/[\p{Cc}\p{Cs}]/gu, " ");
   var image = (ctx, id, kind, tag, limit) => id && tag ? `${server(ctx)}/Items/${id}/Images/${kind}?${limit}&tag=${tag}` : null;
   var wide = "maxWidth=512";
   var tall = "maxHeight=300";
@@ -273,9 +263,9 @@ var __module = (() => {
     };
   }
   function peopleOf(names) {
-    const people = [...new Set(names)];
-    const last = people.length > 3 ? `${people.length - 2} more` : people.length > 1 ? people.at(-1) : "";
-    return cut([people.slice(0, people.length > 3 ? 2 : last ? -1 : void 0).join(", "), last].filter(Boolean).join(" and "), 160);
+    const people2 = [...new Set(names)];
+    const last = people2.length > 3 ? `${people2.length - 2} more` : people2.length > 1 ? people2.at(-1) : "";
+    return cut([people2.slice(0, people2.length > 3 ? 2 : last ? -1 : void 0).join(", "), last].filter(Boolean).join(" and "), 160);
   }
   function watchingReport(ctx, name, playing) {
     const items = playing.slice(0, most.streams).map((session) => streamOf(ctx, session));
@@ -340,28 +330,9 @@ var __module = (() => {
     const week = newest.filter(({ DateCreated }) => ctx.now() - Date.parse(DateCreated ?? "") < 7 * day).length;
     return { server: name, movies: counts.MovieCount, shows: counts.SeriesCount, episodes: counts.EpisodeCount, songs: counts.SongCount, week: week ? `${week}${week === 100 ? "+" : ""} new this week` : "", ...diskOf(folders) };
   }
-  function playerReport(ctx, session) {
-    const supports = { play: false, pause: false, next: false, previous: false, setVolume: false };
-    if (!session) return { state: "idle", title: null, artist: null, artwork: null, supports };
-    const { NowPlayingItem: media, PlayState } = session;
-    const episode = media.Type === "Episode";
-    return {
-      state: PlayState?.IsPaused ? "paused" : "playing",
-      title: cut(media.Name || "Untitled", 256),
-      artist: cut(episode ? listed(media.SeriesName, episodeOf(media)) : media.Artists?.join(", ") || media.AlbumArtist || (media.ProductionYear ? String(media.ProductionYear) : ""), 256) || null,
-      album: media.Album ? cut(media.Album, 256) : null,
-      app: "Jellyfin",
-      artwork: still(ctx, media),
-      duration: media.RunTimeTicks ? ticks(media.RunTimeTicks) : null,
-      position: ticks(PlayState?.PositionTicks ?? 0),
-      positionAt: new Date(Date.parse(session.LastPlaybackCheckIn ?? "") > 0 ? Date.parse(session.LastPlaybackCheckIn) : ctx.now()).toISOString(),
-      supports
-    };
-  }
   var told = "";
-  var known = /* @__PURE__ */ new Set();
-  var signature = ({ name, users, devices }) => JSON.stringify([name, users.map(({ Id, Name }) => [Id, Name]).sort(), devices.map((device) => [device.Id, deviceName(device)]).sort()]);
-  var deviceName = ({ CustomName, Name, AppName }) => CustomName || Name || AppName || "Device";
+  var people = /* @__PURE__ */ new Set();
+  var signature = ({ name, users }) => JSON.stringify([name, users.map(({ Id, Name }) => [Id, Name]).sort()]);
   var live = "live";
   var held = false;
   var up = false;
@@ -380,19 +351,11 @@ var __module = (() => {
   var subscribe = (ctx) => ctx.connections.send(live, JSON.stringify({ MessageType: "SessionsStart", Data: "0,2000" }));
   var sent = /* @__PURE__ */ new Map();
   var playingBy = /* @__PURE__ */ new Map();
-  function isNews(ctx, { key, capability, value }) {
-    const { position, positionAt, ...rest } = value;
-    const start = position === void 0 ? null : rest.state === "playing" ? Math.round((Date.parse(positionAt) / second - position) / 5) : Math.round(position);
-    const [id, now] = [`${key} ${capability}`, JSON.stringify([rest, start])];
+  function isNews({ key, capability, value }) {
+    const [id, now] = [`${key} ${capability}`, JSON.stringify(value)];
     if (sent.get(id) === now) return false;
     sent.set(id, now);
     return true;
-  }
-  function sessionReports(ctx, name, playing, keys) {
-    return [...keys].flatMap((key) => {
-      if (key === serverKey) return [{ key, capability: watching.name, value: watchingReport(ctx, name, playing) }];
-      return key.startsWith("device:") ? [{ key, capability: "media.playback.v1", value: playerReport(ctx, playing.find(({ DeviceId }) => deviceKey(DeviceId) === key)) }] : [];
-    });
   }
   async function continueOf(ctx, from, id) {
     const user = from.users.find(({ Id }) => Id === id);
@@ -409,21 +372,13 @@ var __module = (() => {
   var { catalog, refresh, message } = defineRuntimeModule({
     async catalog(ctx) {
       list.forget();
-      const [from, playing] = await Promise.all([list.get(ctx), sessions.get(ctx)]);
+      const [from] = await Promise.all([list.get(ctx), sessions.get(ctx)]);
       told = signature(from);
+      people = new Set(from.users.map(({ Id }) => Id));
       await follow(ctx);
-      const screens = new Map(from.devices.map((device) => [device.Id, device]));
-      for (const { DeviceId, DeviceName, Client, UserName } of playing) if (!screens.has(DeviceId)) screens.set(DeviceId, { Id: DeviceId, Name: DeviceName, AppName: Client, LastUserName: UserName });
-      known = new Set(screens.keys());
-      const names = [...screens.values()].map(deviceName);
-      const label = (device) => {
-        const own = deviceName(device);
-        return cut(names.filter((name) => name === own).length > 1 ? listed(own, device.LastUserName) : own, 120);
-      };
       return [
         { key: serverKey, label: from.name, icon: "dns", order: 0, capabilities: [watching.name, library.name] },
-        ...from.users.map(({ Id, Name }) => ({ key: userKey(Id), label: cut(Name, 120), icon: "person", order: 1, partOf: serverKey, capabilities: [unfinished.name, added.name] })),
-        ...[...screens.values()].map((device) => ({ key: deviceKey(device.Id), label: label(device), icon: "tv", order: 2, partOf: serverKey, capabilities: ["media.playback.v1"] }))
+        ...from.users.map(({ Id, Name }) => ({ key: userKey(Id), label: cut(Name, 120), icon: "person", order: 1, partOf: serverKey, capabilities: [unfinished.name, added.name] }))
       ];
     },
     async refresh(ctx, keys) {
@@ -431,16 +386,16 @@ var __module = (() => {
       if (up) await ctx.connections.send(live, JSON.stringify({ MessageType: "KeepAlive" })).catch(() => {
       });
       const [from, playing] = await Promise.all([list.get(ctx), sessions.get(ctx)]);
-      if (signature(from) !== told || playing.some(({ DeviceId }) => !known.has(DeviceId))) await ctx.resources.reload();
+      if (signature(from) !== told) await ctx.resources.reload();
       stoppedSince(playing);
-      const reports = sessionReports(ctx, from.name, playing, keys);
-      if (keys.includes(serverKey)) reports.push({ key: serverKey, capability: library.name, value: libraryReport(ctx, from.name, await library2.get(ctx)) });
-      const people = keys.filter((key) => key.startsWith("user:")).map((key) => key.slice("user:".length));
-      reports.push(...(await Promise.all(people.map(async (id) => [
+      const reports = [];
+      if (keys.includes(serverKey)) reports.push({ key: serverKey, capability: watching.name, value: watchingReport(ctx, from.name, playing) }, { key: serverKey, capability: library.name, value: libraryReport(ctx, from.name, await library2.get(ctx)) });
+      const asked = keys.filter((key) => key.startsWith("user:")).map((key) => key.slice("user:".length));
+      reports.push(...(await Promise.all(asked.map(async (id) => [
         await continueOf(ctx, from, id),
         { key: userKey(id), capability: added.name, value: from.users.some(({ Id }) => Id === id) ? addedReport(ctx, from.name, await added2.get(ctx, id)) : null }
       ]))).flat());
-      for (const report of reports) if (report.value) isNews(ctx, report);
+      for (const report of reports) if (report.value) isNews(report);
       return reports;
     },
     async message(ctx, events) {
@@ -458,10 +413,9 @@ var __module = (() => {
       if (!latest) return [];
       sessions.set(ctx, latest);
       const from = await list.get(ctx);
-      if (latest.some(({ DeviceId }) => !known.has(DeviceId))) await ctx.resources.reload();
-      const reports = sessionReports(ctx, from.name, latest, [serverKey, ...[...known].map(deviceKey)]);
-      reports.push(...await Promise.all(stoppedSince(latest).map((user) => continueOf(ctx, from, user))));
-      return reports.filter((report) => report.value && isNews(ctx, report));
+      const reports = [{ key: serverKey, capability: watching.name, value: watchingReport(ctx, from.name, latest) }];
+      reports.push(...await Promise.all(stoppedSince(latest).filter((user) => people.has(user)).map((user) => continueOf(ctx, from, user))));
+      return reports.filter((report) => report.value && isNews(report));
     }
   });
   return __toCommonJS(module_exports);

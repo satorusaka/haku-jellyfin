@@ -11,7 +11,7 @@ export default defineExtension({
   description: 'Who is watching, where you left off and what’s new, from your own Jellyfin.',
   icon: 'smart_display',
   repository: 'satorusaka/haku-jellyfin',
-  version: '1.0.0',
+  version: '1.0.1',
   haku: '0.2.0',
   widgets: [watchingWidget, continueWidget, recentWidget, libraryWidget],
   capabilities: [watching, unfinished, added, library],

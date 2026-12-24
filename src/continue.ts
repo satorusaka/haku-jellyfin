@@ -7,7 +7,7 @@ const something = some(f('count'))
 const empty = nothing('resume', 'Nothing to continue', f('server'), f('count'))
 const top = heading('resume', 'Continue watching', f('server'), quiet(f('person'), 12))
 
-const base = widget('satorusaka.jellyfin.continue', '1.0.0', 'Continue watching', [shelf], {
+const base = widget('satorusaka.jellyfin.continue', '1.0.1', 'Continue watching', [shelf], {
   '2x2': artwork(column(0, empty, when(spread(4, caption('resume', 'Continue', f('server')),
     lines(3, name(f('title'), 15), quiet(f('detail'), 11, 'secondary'), bar(f('percent'), 'white', 'track'))), something)), { image: f('still'), fill: 'image', when: [something] }),
   '4x2': column(0, empty, when(column(8, top, columns(f('items'), { limit: 3, minWidth: 80, gap: 10,

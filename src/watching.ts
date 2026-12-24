@@ -1,4 +1,4 @@
-import { artwork, capsule, fitList, icon, input, level, modify, padding, paint, preview, stack, text, value, when, widget } from 'haku-sdk/widgets'
+import { artwork, capsule, fitList, icon, input, layoutPriority, level, modify, padding, paint, preview, stack, text, value, when, widget } from 'haku-sdk/widgets'
 import type { WidgetNode, WidgetRef } from 'haku-sdk/widgets'
 import { apart, bar, caption, column, dotted, filled, heading, is, line, lines, name, nothing, palette, picture, quiet, row, settings, size, some, spread, wide } from './parts.ts'
 import type { Item } from './parts.ts'
@@ -7,7 +7,8 @@ const watching = input('watching', 'satorusaka.jellyfin.watching.v1')
 const f = (field: string) => watching.field(field)
 const someone = some(f('count'))
 
-const left = (item: Item) => row(4, when(level(icon('pause', 'Paused', 14), 'secondary'), is(item.paused!, true)), quiet(item.left!, 11, 'secondary'))
+/** The title gives way before the time does. */
+const left = (item: Item) => row(4, when(level(icon('pause', 'Paused', 14), 'secondary'), is(item.paused!, true)), modify(quiet(item.left!, 11, 'secondary'), layoutPriority(1)))
 /** Converting works the server hard, so it stands out. */
 const converting = (item: Item, node: WidgetNode) => when(paint(node, 'warn'), is(item.converting!, true))
 const how = (item: Item) => when(line(3, converting(item, icon('autorenew', undefined, 12)), converting(item, text(item.how!, 'body', { ...size(11), lines: 1 })), when(quiet(item.how!), is(item.converting!, false))), filled(item.how!))
@@ -22,7 +23,7 @@ const streams = (one: (item: Item) => WidgetNode, air: number) => fitList(f('ite
 const idle = nothing('tv', 'Nobody is watching', f('server'), f('count'))
 const top = heading('smart_display', 'Now watching', f('server'), when(row(4, paint(icon('autorenew', undefined, 13), 'warn'), value(f('converting'), { unit: 'converting', typography: size(12), unitTypography: size(12) })), some(f('converting'))))
 
-const base = widget('satorusaka.jellyfin.watching', '1.0.0', 'Now watching', [watching], {
+const base = widget('satorusaka.jellyfin.watching', '1.0.1', 'Now watching', [watching], {
   '2x1': capsule(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, icon('smart_display', undefined, 24),
     when(stack({ axis: 'vertical', align: 'start', gap: 0 }, stack({ axis: 'horizontal', align: 'baseline', gap: 4 }, value(f('count'), { typography: size(15, 'medium') }), name('watching', 15)), quiet(f('people'), 12, 'secondary')), someone),
     when(quiet('Nobody watching', 13, 'secondary'), is(f('count'), 0)))),
