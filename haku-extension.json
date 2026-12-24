@@ -5,12 +5,16 @@
   "description": "Who is watching, where you left off and what’s new, from your own Jellyfin.",
   "icon": "smart_display",
   "repository": "satorusaka/haku-jellyfin",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "compatibility": {
     "serverMajor": 1,
     "haku": "0.2.0"
   },
   "sdk": "0.2.2",
+  "iconFile": {
+    "path": "release/icon.png",
+    "sha256": "2207948162821656947c8a0dc1badb1caa464d41d7879133cbefa182c09dadc5"
+  },
   "widgets": [
     {
       "path": "release/satorusaka.jellyfin.continue.widget.json",
