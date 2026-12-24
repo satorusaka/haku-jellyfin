@@ -66,6 +66,25 @@ test('lists the server, its people and their screens, and sends the key only to 
   assert.ok(module.requests.every(({ url, method, headers }) => url.origin === at && method === 'GET' && headers.authorization === 'MediaBrowser Token="made-up-key"'))
 })
 
+test('gives a browser, whose ID is longer than Haku allows, a short key of its own', async () => {
+  const browser = (time: number) => btoa(`Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/149.0.0.0 Safari/537.36|${time}`)
+  const [first, second] = [browser(1798000000000), browser(1798000000001)]
+  assert.ok(first.length > 128)
+  await using module = await start({
+    '/Devices': { Items: [{ ...devices[1], Id: first }, { ...devices[2], Id: second, CustomName: `Den\u0007${'🎬'.repeat(90)}` }] },
+    '/Sessions': [session(first, robin, movie('m1', 'Night Ferry'), 79)],
+  })
+  const screens = (await module.catalog()).filter(({ key }) => key.startsWith('device:'))
+  assert.equal(new Set(screens.map(({ key }) => key)).size, 2)
+  for (const { key, label } of screens) {
+    assert.ok(Buffer.byteLength(key) <= 128, key)
+    assert.ok(label.length <= 120 && !/[\p{Cc}\p{Cs}]/u.test(label), label)
+  }
+  assert.deepEqual((await module.catalog()).filter(({ key }) => key.startsWith('device:')), screens)
+  const reports = await module.refresh()
+  assert.deepEqual(screens.map(({ key }) => value(reports, key, 'media.playback.v1').state), ['playing', 'idle'])
+})
+
 test('reports who is watching, with paused ones last', async () => {
   await using module = await start({ '/Sessions': [
     ...idle, session('phone', sam, movie('m1', 'Night Ferry'), 79, { IsPaused: true }), session('tv', robin, episode('e4'), 30),

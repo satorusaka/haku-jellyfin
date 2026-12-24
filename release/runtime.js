@@ -152,7 +152,12 @@ var __module = (() => {
   var forgotten = 90 * day;
   var serverKey = "server";
   var userKey = (id) => `user:${id}`;
-  var deviceKey = (id) => `device:${id}`;
+  var deviceKey = (id) => /^[\x21-\x7e]{1,100}$/.test(id) ? `device:${id}` : `device:#${digest(id, 1)}${digest(id, 2)}${digest(id, 3)}`;
+  function digest(words2, seed) {
+    let hash = Math.imul(2166136261 ^ seed, 16777619);
+    for (let at = 0; at < words2.length; at++) hash = Math.imul(hash ^ words2.charCodeAt(at), 16777619);
+    return (hash >>> 0).toString(16).padStart(8, "0");
+  }
   var server = (ctx) => (ctx.settings.address.includes("://") ? ctx.settings.address : `http://${ctx.settings.address}`).replace(/\/+$/, "");
   var authorization = (ctx) => `MediaBrowser Token="${ctx.secret("apiKey")}"`;
   var lanes = Array.from({ length: 4 }, () => Promise.resolve());
@@ -233,7 +238,7 @@ var __module = (() => {
     ]);
     return { counts, newest: newest.Items, folders: storage?.Libraries?.flatMap(({ Folders }) => Folders ?? []) ?? [] };
   });
-  var cut = (words2, length) => words2.length > length ? `${words2.slice(0, length - 1).trimEnd()}\u2026` : words2;
+  var cut = (words2, length) => (words2.length > length ? `${words2.slice(0, length - 1).trimEnd()}\u2026` : words2).replace(/[\p{Cc}\p{Cs}]/gu, " ");
   var image = (ctx, id, kind, tag, limit) => id && tag ? `${server(ctx)}/Items/${id}/Images/${kind}?${limit}&tag=${tag}` : null;
   var wide = "maxWidth=512";
   var tall = "maxHeight=300";
@@ -273,9 +278,9 @@ var __module = (() => {
     };
   }
   function peopleOf(names) {
-    const people = [...new Set(names)];
-    const last = people.length > 3 ? `${people.length - 2} more` : people.length > 1 ? people.at(-1) : "";
-    return cut([people.slice(0, people.length > 3 ? 2 : last ? -1 : void 0).join(", "), last].filter(Boolean).join(" and "), 160);
+    const people2 = [...new Set(names)];
+    const last = people2.length > 3 ? `${people2.length - 2} more` : people2.length > 1 ? people2.at(-1) : "";
+    return cut([people2.slice(0, people2.length > 3 ? 2 : last ? -1 : void 0).join(", "), last].filter(Boolean).join(" and "), 160);
   }
   function watchingReport(ctx, name, playing) {
     const items = playing.slice(0, most.streams).map((session) => streamOf(ctx, session));
@@ -360,6 +365,7 @@ var __module = (() => {
   }
   var told = "";
   var known = /* @__PURE__ */ new Set();
+  var people = /* @__PURE__ */ new Set();
   var signature = ({ name, users, devices }) => JSON.stringify([name, users.map(({ Id, Name }) => [Id, Name]).sort(), devices.map((device) => [device.Id, deviceName(device)]).sort()]);
   var deviceName = ({ CustomName, Name, AppName }) => CustomName || Name || AppName || "Device";
   var live = "live";
@@ -415,6 +421,7 @@ var __module = (() => {
       const screens = new Map(from.devices.map((device) => [device.Id, device]));
       for (const { DeviceId, DeviceName, Client, UserName } of playing) if (!screens.has(DeviceId)) screens.set(DeviceId, { Id: DeviceId, Name: DeviceName, AppName: Client, LastUserName: UserName });
       known = new Set(screens.keys());
+      people = new Set(from.users.map(({ Id }) => Id));
       const names = [...screens.values()].map(deviceName);
       const label = (device) => {
         const own = deviceName(device);
@@ -435,8 +442,8 @@ var __module = (() => {
       stoppedSince(playing);
       const reports = sessionReports(ctx, from.name, playing, keys);
       if (keys.includes(serverKey)) reports.push({ key: serverKey, capability: library.name, value: libraryReport(ctx, from.name, await library2.get(ctx)) });
-      const people = keys.filter((key) => key.startsWith("user:")).map((key) => key.slice("user:".length));
-      reports.push(...(await Promise.all(people.map(async (id) => [
+      const asked = keys.filter((key) => key.startsWith("user:")).map((key) => key.slice("user:".length));
+      reports.push(...(await Promise.all(asked.map(async (id) => [
         await continueOf(ctx, from, id),
         { key: userKey(id), capability: added.name, value: from.users.some(({ Id }) => Id === id) ? addedReport(ctx, from.name, await added2.get(ctx, id)) : null }
       ]))).flat());
@@ -460,7 +467,7 @@ var __module = (() => {
       const from = await list.get(ctx);
       if (latest.some(({ DeviceId }) => !known.has(DeviceId))) await ctx.resources.reload();
       const reports = sessionReports(ctx, from.name, latest, [serverKey, ...[...known].map(deviceKey)]);
-      reports.push(...await Promise.all(stoppedSince(latest).map((user) => continueOf(ctx, from, user))));
+      reports.push(...await Promise.all(stoppedSince(latest).filter((user) => people.has(user)).map((user) => continueOf(ctx, from, user))));
       return reports.filter((report) => report.value && isNews(ctx, report));
     }
   });

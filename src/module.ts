@@ -30,7 +30,14 @@ const forgotten = 90 * day
 
 const serverKey = 'server'
 const userKey = (id: string) => `user:${id}`
-const deviceKey = (id: string) => `device:${id}`
+/** Haku takes keys of up to 128 bytes, and a browser's device ID is longer: its whole user agent and a time. */
+const deviceKey = (id: string) => /^[\x21-\x7e]{1,100}$/.test(id) ? `device:${id}` : `device:#${digest(id, 1)}${digest(id, 2)}${digest(id, 3)}`
+/** A short stand-in for a long ID, the same every time. FNV-1a with a seed. */
+function digest(words: string, seed: number) {
+  let hash = Math.imul(0x811c9dc5 ^ seed, 0x01000193)
+  for (let at = 0; at < words.length; at++) hash = Math.imul(hash ^ words.charCodeAt(at), 0x01000193)
+  return (hash >>> 0).toString(16).padStart(8, '0')
+}
 
 const server = (ctx: Context) => (ctx.settings.address.includes('://') ? ctx.settings.address : `http://${ctx.settings.address}`).replace(/\/+$/, '')
 const authorization = (ctx: Context) => `MediaBrowser Token="${ctx.secret('apiKey')}"`
@@ -111,7 +118,8 @@ const library = remembered(fresh.library, async ctx => {
   return { counts, newest: newest.Items, folders: storage?.Libraries?.flatMap(({ Folders }) => Folders ?? []) ?? [] }
 })
 
-const cut = (words: string, length: number) => words.length > length ? `${words.slice(0, length - 1).trimEnd()}…` : words
+/** Haku refuses control characters, and half an emoji, which a cut can leave behind. */
+const cut = (words: string, length: number) => (words.length > length ? `${words.slice(0, length - 1).trimEnd()}…` : words).replace(/[\p{Cc}\p{Cs}]/gu, ' ')
 const image = (ctx: Context, id: string | undefined, kind: string, tag: string | undefined, limit: string) =>
   id && tag ? `${server(ctx)}/Items/${id}/Images/${kind}?${limit}&tag=${tag}` : null
 const wide = 'maxWidth=512', tall = 'maxHeight=300'
@@ -225,6 +233,7 @@ type Listed = Awaited<ReturnType<typeof list.get>>
 /** What Haku was told there is, to notice a new, renamed or removed person or screen. */
 let told = ''
 let known = new Set<string>()
+let people = new Set<string>()
 const signature = ({ name, users, devices }: Listed) => JSON.stringify([name, users.map(({ Id, Name }) => [Id, Name]).sort(), devices.map(device => [device.Id, deviceName(device)]).sort()])
 const deviceName = ({ CustomName, Name, AppName }: Device) => CustomName || Name || AppName || 'Device'
 
@@ -293,6 +302,7 @@ export const { catalog, refresh, message } = defineRuntimeModule<Settings>({
     // One that has only just started playing.
     for (const { DeviceId, DeviceName, Client, UserName } of playing) if (!screens.has(DeviceId)) screens.set(DeviceId, { Id: DeviceId, Name: DeviceName, AppName: Client, LastUserName: UserName })
     known = new Set(screens.keys())
+    people = new Set(from.users.map(({ Id }) => Id))
     const names = [...screens.values()].map(deviceName)
     const label = (device: Device) => {
       const own = deviceName(device)
@@ -315,8 +325,8 @@ export const { catalog, refresh, message } = defineRuntimeModule<Settings>({
     stoppedSince(playing)
     const reports = sessionReports(ctx, from.name, playing, keys)
     if (keys.includes(serverKey)) reports.push({ key: serverKey, capability: libraryCapability.name, value: libraryReport(ctx, from.name, await library.get(ctx)) })
-    const people = keys.filter(key => key.startsWith('user:')).map(key => key.slice('user:'.length))
-    reports.push(...(await Promise.all(people.map(async (id): Promise<RuntimeReport[]> => [
+    const asked = keys.filter(key => key.startsWith('user:')).map(key => key.slice('user:'.length))
+    reports.push(...(await Promise.all(asked.map(async (id): Promise<RuntimeReport[]> => [
       await continueOf(ctx, from, id),
       { key: userKey(id), capability: addedCapability.name, value: from.users.some(({ Id }) => Id === id) ? addedReport(ctx, from.name, await added.get(ctx, id)) : null },
     ]))).flat())
@@ -341,7 +351,7 @@ export const { catalog, refresh, message } = defineRuntimeModule<Settings>({
     const from = await list.get(ctx)
     if (latest.some(({ DeviceId }) => !known.has(DeviceId))) await ctx.resources.reload()
     const reports = sessionReports(ctx, from.name, latest, [serverKey, ...[...known].map(deviceKey)])
-    reports.push(...await Promise.all(stoppedSince(latest).map(user => continueOf(ctx, from, user))))
+    reports.push(...await Promise.all(stoppedSince(latest).filter(user => people.has(user)).map(user => continueOf(ctx, from, user))))
     return reports.filter(report => report.value && isNews(ctx, report))
   },
 })
