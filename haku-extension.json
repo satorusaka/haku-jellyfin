@@ -5,7 +5,7 @@
   "description": "Who is watching, where you left off and what’s new, from your own Jellyfin.",
   "icon": "smart_display",
   "repository": "satorusaka/haku-jellyfin",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "compatibility": {
     "serverMajor": 1,
     "haku": "0.2.0"
@@ -14,7 +14,7 @@
   "widgets": [
     {
       "path": "release/satorusaka.jellyfin.continue.widget.json",
-      "sha256": "bbdaa89f42b5fce936bb3243966bb614d088c7cbe2503fa3cc65f10ef06dd87c"
+      "sha256": "08724a3fc4e2df6458acd7d3db08cafb1d626b1aa3d1e05aaa70c0486f63aa1f"
     },
     {
       "path": "release/satorusaka.jellyfin.library.widget.json",
@@ -22,11 +22,11 @@
     },
     {
       "path": "release/satorusaka.jellyfin.recent.widget.json",
-      "sha256": "b9a28e20f830d9a9dfe857236866fc14c4ab9abbdf4be37a3f851903c00916e8"
+      "sha256": "d36f833820300373e9b72f9e75a9ccaeab8cd140dd313ffcb60650c932fa4701"
     },
     {
       "path": "release/satorusaka.jellyfin.watching.widget.json",
-      "sha256": "a3a9268a78d3687f577588301a4e0670dc6dac8a8ca9e8869459c41f6c004834"
+      "sha256": "871a3be6b3305efe7895449eb4f2b51408e4a688479a1260a526642964875482"
     }
   ],
   "capabilities": [

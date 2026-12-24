@@ -22,7 +22,7 @@ const streams = (one: (item: Item) => WidgetNode, air: number) => fitList(f('ite
 const idle = nothing('tv', 'Nobody is watching', f('server'), f('count'))
 const top = heading('smart_display', 'Now watching', f('server'), when(row(4, paint(icon('autorenew', undefined, 13), 'warn'), value(f('converting'), { unit: 'converting', typography: size(12), unitTypography: size(12) })), some(f('converting'))))
 
-const base = widget('satorusaka.jellyfin.watching', '1.0.0', 'Now watching', [watching], {
+const base = widget('satorusaka.jellyfin.watching', '1.0.1', 'Now watching', [watching], {
   '2x1': capsule(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, icon('smart_display', undefined, 24),
     when(stack({ axis: 'vertical', align: 'start', gap: 0 }, stack({ axis: 'horizontal', align: 'baseline', gap: 4 }, value(f('count'), { typography: size(15, 'medium') }), name('watching', 15)), quiet(f('people'), 12, 'secondary')), someone),
     when(quiet('Nobody watching', 13, 'secondary'), is(f('count'), 0)))),
