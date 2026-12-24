@@ -26,7 +26,7 @@
     },
     {
       "path": "release/satorusaka.jellyfin.watching.widget.json",
-      "sha256": "871a3be6b3305efe7895449eb4f2b51408e4a688479a1260a526642964875482"
+      "sha256": "486be5909ab76963950547226a266add4832c96976e1c0be7ec1983471396aff"
     }
   ],
   "capabilities": [
@@ -71,7 +71,7 @@
   "runtime": {
     "module": {
       "path": "release/runtime.js",
-      "sha256": "0ea8fc7bd75ad938e09a9aa3405a57deb35df12fb184ad5e4a4a18fb5ae73373"
+      "sha256": "2a9c096aa86b0da5d753f762a42ae167d3bdfe17672fa38b5920f949b1e16abb"
     },
     "refreshSeconds": 15,
     "local": [

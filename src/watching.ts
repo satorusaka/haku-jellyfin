@@ -1,4 +1,4 @@
-import { artwork, capsule, fitList, icon, input, level, modify, padding, paint, preview, stack, text, value, when, widget } from 'haku-sdk/widgets'
+import { artwork, capsule, fitList, icon, input, layoutPriority, level, modify, padding, paint, preview, stack, text, value, when, widget } from 'haku-sdk/widgets'
 import type { WidgetNode, WidgetRef } from 'haku-sdk/widgets'
 import { apart, bar, caption, column, dotted, filled, heading, is, line, lines, name, nothing, palette, picture, quiet, row, settings, size, some, spread, wide } from './parts.ts'
 import type { Item } from './parts.ts'
@@ -7,7 +7,8 @@ const watching = input('watching', 'satorusaka.jellyfin.watching.v1')
 const f = (field: string) => watching.field(field)
 const someone = some(f('count'))
 
-const left = (item: Item) => row(4, when(level(icon('pause', 'Paused', 14), 'secondary'), is(item.paused!, true)), quiet(item.left!, 11, 'secondary'))
+/** The title gives way before the time does. */
+const left = (item: Item) => row(4, when(level(icon('pause', 'Paused', 14), 'secondary'), is(item.paused!, true)), modify(quiet(item.left!, 11, 'secondary'), layoutPriority(1)))
 /** Converting works the server hard, so it stands out. */
 const converting = (item: Item, node: WidgetNode) => when(paint(node, 'warn'), is(item.converting!, true))
 const how = (item: Item) => when(line(3, converting(item, icon('autorenew', undefined, 12)), converting(item, text(item.how!, 'body', { ...size(11), lines: 1 })), when(quiet(item.how!), is(item.converting!, false))), filled(item.how!))

@@ -19,25 +19,14 @@ type Session = {
 }
 type Playing = Session & { DeviceId: string; NowPlayingItem: Media }
 type User = { Id: string; Name: string; Policy?: { IsDisabled?: boolean } }
-type Device = { Id: string; Name?: string; CustomName?: string; AppName?: string; LastUserName?: string; DateLastActivity?: string }
 type Folder = { FreeSpace: number; UsedSpace: number; DeviceId?: string }
 
 const second = 1_000, minute = 60 * second, day = 24 * 60 * minute
 /** How long an answer serves. Haku asks for up to 20 resources a call, so calls close together share one read. */
 const fresh = { sessions: 10 * second, shelf: 2 * minute, library: 5 * minute, list: 5 * minute }
-/** A screen nobody has used for this long is left out of the list. */
-const forgotten = 90 * day
 
 const serverKey = 'server'
 const userKey = (id: string) => `user:${id}`
-/** Haku takes keys of up to 128 bytes, and a browser's device ID is longer: its whole user agent and a time. */
-const deviceKey = (id: string) => /^[\x21-\x7e]{1,100}$/.test(id) ? `device:${id}` : `device:#${digest(id, 1)}${digest(id, 2)}${digest(id, 3)}`
-/** A short stand-in for a long ID, the same every time. FNV-1a with a seed. */
-function digest(words: string, seed: number) {
-  let hash = Math.imul(0x811c9dc5 ^ seed, 0x01000193)
-  for (let at = 0; at < words.length; at++) hash = Math.imul(hash ^ words.charCodeAt(at), 0x01000193)
-  return (hash >>> 0).toString(16).padStart(8, '0')
-}
 
 const server = (ctx: Context) => (ctx.settings.address.includes('://') ? ctx.settings.address : `http://${ctx.settings.address}`).replace(/\/+$/, '')
 const authorization = (ctx: Context) => `MediaBrowser Token="${ctx.secret('apiKey')}"`
@@ -89,14 +78,8 @@ const playingIn = (sessions: Session[]) => sessions.filter((session): session is
 
 const sessions = remembered(fresh.sessions, async ctx => playingIn(await get<Session[]>(ctx, '/Sessions')))
 const list = remembered(fresh.list, async ctx => {
-  const [{ ServerName }, users, { Items: devices }] = await Promise.all([
-    get<{ ServerName?: string }>(ctx, '/System/Info/Public'), get<User[]>(ctx, '/Users'), get<{ Items: Device[] }>(ctx, '/Devices'),
-  ])
-  return {
-    name: cut(ServerName || 'Jellyfin', 64),
-    users: users.filter(({ Policy }) => !Policy?.IsDisabled),
-    devices: devices.filter(({ Id, DateLastActivity }) => Id && ctx.now() - Date.parse(DateLastActivity ?? '') < forgotten),
-  }
+  const [{ ServerName }, users] = await Promise.all([get<{ ServerName?: string }>(ctx, '/System/Info/Public'), get<User[]>(ctx, '/Users')])
+  return { name: cut(ServerName || 'Jellyfin', 64), users: users.filter(({ Policy }) => !Policy?.IsDisabled) }
 })
 const unfinished = remembered(fresh.shelf, async (ctx, user) => {
   const [resume, next] = await Promise.all([
@@ -215,27 +198,11 @@ function libraryReport(ctx: Context, name: string, { counts, newest, folders }: 
   return { server: name, movies: counts.MovieCount, shows: counts.SeriesCount, episodes: counts.EpisodeCount, songs: counts.SongCount, week: week ? `${week}${week === 100 ? '+' : ''} new this week` : '', ...diskOf(folders) }
 }
 
-/** A screen or speaker as Haku's own media player, so Haku's Media widgets show it. It can't be controlled yet. */
-function playerReport(ctx: Context, session: Playing | undefined) {
-  const supports = { play: false, pause: false, next: false, previous: false, setVolume: false }
-  if (!session) return { state: 'idle', title: null, artist: null, artwork: null, supports }
-  const { NowPlayingItem: media, PlayState } = session
-  const episode = media.Type === 'Episode'
-  return {
-    state: PlayState?.IsPaused ? 'paused' : 'playing', title: cut(media.Name || 'Untitled', 256),
-    artist: cut(episode ? listed(media.SeriesName, episodeOf(media)) : media.Artists?.join(', ') || media.AlbumArtist || (media.ProductionYear ? String(media.ProductionYear) : ''), 256) || null,
-    album: media.Album ? cut(media.Album, 256) : null, app: 'Jellyfin', artwork: still(ctx, media),
-    duration: media.RunTimeTicks ? ticks(media.RunTimeTicks) : null, position: ticks(PlayState?.PositionTicks ?? 0), positionAt: new Date(Date.parse(session.LastPlaybackCheckIn ?? '') > 0 ? Date.parse(session.LastPlaybackCheckIn!) : ctx.now()).toISOString(), supports,
-  }
-}
-
 type Listed = Awaited<ReturnType<typeof list.get>>
-/** What Haku was told there is, to notice a new, renamed or removed person or screen. */
+/** What Haku was told there is, to notice a new, renamed or removed person. */
 let told = ''
-let known = new Set<string>()
 let people = new Set<string>()
-const signature = ({ name, users, devices }: Listed) => JSON.stringify([name, users.map(({ Id, Name }) => [Id, Name]).sort(), devices.map(device => [device.Id, deviceName(device)]).sort()])
-const deviceName = ({ CustomName, Name, AppName }: Device) => CustomName || Name || AppName || 'Device'
+const signature = ({ name, users }: Listed) => JSON.stringify([name, users.map(({ Id, Name }) => [Id, Name]).sort()])
 
 const live = 'live'
 /** Whether Haku holds the connection. It reconnects by itself once the first try worked. */
@@ -255,28 +222,19 @@ async function follow(ctx: Context) {
 /** Every 2 seconds while something plays, and at once when it starts or stops. */
 const subscribe = (ctx: Context) => ctx.connections.send(live, JSON.stringify({ MessageType: 'SessionsStart', Data: '0,2000' }))
 
-/** The last report sent for each resource, without the seconds that pass by themselves. */
+/** The last report sent for each resource. */
 const sent = new Map<string, string>()
 /** What each person was playing, to notice when they stop. */
 let playingBy = new Map<string, string>()
 
-/** Whether a report says something Haku doesn't know. Haku counts a playing position forward itself. */
-function isNews(ctx: Context, { key, capability, value }: RuntimeReport) {
-  const { position, positionAt, ...rest } = value as { state?: string; position?: number; positionAt?: string }
-  // The moment this title would have started, to the nearest 5 seconds.
-  const start = position === undefined ? null : rest.state === 'playing' ? Math.round((Date.parse(positionAt!) / second - position) / 5) : Math.round(position)
-  const [id, now] = [`${key} ${capability}`, JSON.stringify([rest, start])]
+/** Whether a report says something Haku doesn't know. */
+function isNews({ key, capability, value }: RuntimeReport) {
+  const [id, now] = [`${key} ${capability}`, JSON.stringify(value)]
   if (sent.get(id) === now) return false
   sent.set(id, now)
   return true
 }
 
-function sessionReports(ctx: Context, name: string, playing: Playing[], keys: Iterable<string>) {
-  return [...keys].flatMap((key): RuntimeReport[] => {
-    if (key === serverKey) return [{ key, capability: watchingCapability.name, value: watchingReport(ctx, name, playing) }]
-    return key.startsWith('device:') ? [{ key, capability: 'media.playback.v1', value: playerReport(ctx, playing.find(({ DeviceId }) => deviceKey(DeviceId) === key)) }] : []
-  })
-}
 async function continueOf(ctx: Context, from: Listed, id: string): Promise<RuntimeReport> {
   const user = from.users.find(({ Id }) => Id === id)
   return { key: userKey(id), capability: continueCapability.name, value: user ? continueReport(ctx, from.name, user.Name, await unfinished.get(ctx, id)) : null }
@@ -295,24 +253,14 @@ function stoppedSince(playing: Playing[]) {
 export const { catalog, refresh, message } = defineRuntimeModule<Settings>({
   async catalog(ctx) {
     list.forget()
-    const [from, playing] = await Promise.all([list.get(ctx), sessions.get(ctx)])
+    // The sessions are read too, so a key that may not see them fails here, where the Owner is told.
+    const [from] = await Promise.all([list.get(ctx), sessions.get(ctx)])
     told = signature(from)
-    await follow(ctx)
-    const screens = new Map(from.devices.map(device => [device.Id, device]))
-    // One that has only just started playing.
-    for (const { DeviceId, DeviceName, Client, UserName } of playing) if (!screens.has(DeviceId)) screens.set(DeviceId, { Id: DeviceId, Name: DeviceName, AppName: Client, LastUserName: UserName })
-    known = new Set(screens.keys())
     people = new Set(from.users.map(({ Id }) => Id))
-    const names = [...screens.values()].map(deviceName)
-    const label = (device: Device) => {
-      const own = deviceName(device)
-      // Browsers are all called Chrome or Safari.
-      return cut(names.filter(name => name === own).length > 1 ? listed(own, device.LastUserName) : own, 120)
-    }
+    await follow(ctx)
     return [
       { key: serverKey, label: from.name, icon: 'dns', order: 0, capabilities: [watchingCapability.name, libraryCapability.name] },
       ...from.users.map(({ Id, Name }): RuntimeResource => ({ key: userKey(Id), label: cut(Name, 120), icon: 'person', order: 1, partOf: serverKey, capabilities: [continueCapability.name, addedCapability.name] })),
-      ...[...screens.values()].map((device): RuntimeResource => ({ key: deviceKey(device.Id), label: label(device), icon: 'tv', order: 2, partOf: serverKey, capabilities: ['media.playback.v1'] })),
     ]
   },
 
@@ -321,16 +269,16 @@ export const { catalog, refresh, message } = defineRuntimeModule<Settings>({
     // Jellyfin closes a quiet connection after a minute.
     if (up) await ctx.connections.send(live, JSON.stringify({ MessageType: 'KeepAlive' })).catch(() => {})
     const [from, playing] = await Promise.all([list.get(ctx), sessions.get(ctx)])
-    if (signature(from) !== told || playing.some(({ DeviceId }) => !known.has(DeviceId))) await ctx.resources.reload()
+    if (signature(from) !== told) await ctx.resources.reload()
     stoppedSince(playing)
-    const reports = sessionReports(ctx, from.name, playing, keys)
-    if (keys.includes(serverKey)) reports.push({ key: serverKey, capability: libraryCapability.name, value: libraryReport(ctx, from.name, await library.get(ctx)) })
+    const reports: RuntimeReport[] = []
+    if (keys.includes(serverKey)) reports.push({ key: serverKey, capability: watchingCapability.name, value: watchingReport(ctx, from.name, playing) }, { key: serverKey, capability: libraryCapability.name, value: libraryReport(ctx, from.name, await library.get(ctx)) })
     const asked = keys.filter(key => key.startsWith('user:')).map(key => key.slice('user:'.length))
     reports.push(...(await Promise.all(asked.map(async (id): Promise<RuntimeReport[]> => [
       await continueOf(ctx, from, id),
       { key: userKey(id), capability: addedCapability.name, value: from.users.some(({ Id }) => Id === id) ? addedReport(ctx, from.name, await added.get(ctx, id)) : null },
     ]))).flat())
-    for (const report of reports) if (report.value) isNews(ctx, report)
+    for (const report of reports) if (report.value) isNews(report)
     return reports
   },
 
@@ -349,9 +297,8 @@ export const { catalog, refresh, message } = defineRuntimeModule<Settings>({
     if (!latest) return []
     sessions.set(ctx, latest)
     const from = await list.get(ctx)
-    if (latest.some(({ DeviceId }) => !known.has(DeviceId))) await ctx.resources.reload()
-    const reports = sessionReports(ctx, from.name, latest, [serverKey, ...[...known].map(deviceKey)])
+    const reports: RuntimeReport[] = [{ key: serverKey, capability: watchingCapability.name, value: watchingReport(ctx, from.name, latest) }]
     reports.push(...await Promise.all(stoppedSince(latest).filter(user => people.has(user)).map(user => continueOf(ctx, from, user))))
-    return reports.filter(report => report.value && isNews(ctx, report))
+    return reports.filter(report => report.value && isNews(report))
   },
 })
