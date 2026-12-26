@@ -250,7 +250,15 @@ function stoppedSince(playing: Playing[]) {
   return changed
 }
 
-export const { catalog, refresh, message } = defineRuntimeModule<Settings>({
+export const { identify, catalog, refresh, message } = defineRuntimeModule<Settings>({
+  async identify(ctx) {
+    const { ProductName, Version, Id } = await (await ctx.fetch(`${server(ctx)}/System/Info/Public`)).json<{ ProductName?: string; Version?: string; Id?: string }>()
+    if (ProductName) return ProductName.startsWith('Jellyfin') ? `Jellyfin ${Version}` : null
+    // Emby, which Jellyfin comes from, answers here too and doesn't say its name.
+    if (Id && Version) throw new Error('This address leads to Emby, not Jellyfin.')
+    return null
+  },
+
   async catalog(ctx) {
     list.forget()
     // The sessions are read too, so a key that may not see them fails here, where the Owner is told.

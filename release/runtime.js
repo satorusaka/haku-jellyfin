@@ -21,6 +21,7 @@ var __module = (() => {
   var module_exports = {};
   __export(module_exports, {
     catalog: () => catalog,
+    identify: () => identify,
     message: () => message,
     refresh: () => refresh
   });
@@ -369,7 +370,13 @@ var __module = (() => {
     for (const user of changed) unfinished2.forget(user);
     return changed;
   }
-  var { catalog, refresh, message } = defineRuntimeModule({
+  var { identify, catalog, refresh, message } = defineRuntimeModule({
+    async identify(ctx) {
+      const { ProductName, Version, Id } = await (await ctx.fetch(`${server(ctx)}/System/Info/Public`)).json();
+      if (ProductName) return ProductName.startsWith("Jellyfin") ? `Jellyfin ${Version}` : null;
+      if (Id && Version) throw new Error("This address leads to Emby, not Jellyfin.");
+      return null;
+    },
     async catalog(ctx) {
       list.forget();
       const [from] = await Promise.all([list.get(ctx), sessions.get(ctx)]);
