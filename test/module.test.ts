@@ -224,3 +224,14 @@ test('says what is wrong with a key or an address', async () => {
   await failing(() => new Response('', { status: 301, headers: { location: 'https://media.lan/Users' } }), /Use https:\/\/media\.lan instead/)
   await failing(() => new Response('', { status: 503 }), /answered 503/)
 })
+
+test('the Test button names Jellyfin, and sends nothing of the Owner’s', async () => {
+  const answering = (answer: () => Response) => startModule({ settings: { address: '192.168.1.20:8096', apiKey: 'made-up-key' }, now, respond: ({ url }) => url.pathname === '/System/Info/Public' ? answer() : new Response('', { status: 404 }) })
+  await using module = await answering(() => Response.json({ LocalAddress: 'http://172.17.0.2:8096', ServerName: 'Attic', Version: '12.4.0', ProductName: 'Jellyfin Server', Id: '624babf6' }))
+  assert.equal(await module.identify('address'), 'Jellyfin 12.4.0')
+  assert.ok(module.requests.length === 1 && module.requests.every(({ method, headers }) => method === 'GET' && !headers.authorization && !headers['x-api-key'] && !headers['x-emby-token'] && !headers['x-plex-token']))
+  await using other = await answering(() => new Response('<html>'))
+  await rejects(other.identify('address'), /no .+ at this address/)
+  await using wrong = await answering(() => Response.json({ ServerName: 'Attic', Version: '4.10.3.0', Id: 'b1874dea' }))
+  await rejects(wrong.identify('address'), /leads to Emby, not Jellyfin/)
+})
