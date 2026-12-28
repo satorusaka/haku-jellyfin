@@ -11,9 +11,11 @@ A Haku extension that shows what your own [Jellyfin](https://jellyfin.org) is pl
 
 The widgets show the server's name beside the title. Turn off **Server name** in a widget's settings to hide it. They only show; they can't pause or start anything yet.
 
+Full pages can show what is being watched, and how many movies, shows, episodes or songs you have.
+
 ## Set it up
 
-Needs a Haku that shows pictures in extension widgets (0.2.0).
+Needs Haku 0.3.0.
 
 1. In Jellyfin, open **Dashboard › API Keys** and add a key.
 2. In Studio, install the extension from `satorusaka/haku-jellyfin`, add the integration, and enter Jellyfin's address and the key.
@@ -42,6 +44,7 @@ Needs Node 24. `npm install` brings [haku-sdk](https://github.com/satorusaka/Hak
 | `src/module.ts` | The module Haku runs in its sandbox: Jellyfin's API to reports |
 | `src/capabilities.ts` | What the module reports to the four widgets |
 | `src/watching.ts`, `src/continue.ts`, `src/recent.ts`, `src/library.ts` | The widgets; `src/parts.ts` holds what they share |
+| `src/complications.ts` | The small readings for full pages |
 | `release/`, `haku-extension.json` | What Haku installs. Generated: run `npm run build` |
 
 Tested with Jellyfin 12.4.0.
