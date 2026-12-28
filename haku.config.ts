@@ -1,5 +1,6 @@
 import { defineExtension } from 'haku-sdk/extension'
 import { added, library, unfinished, watching } from './src/capabilities.ts'
+import { complications } from './src/complications.ts'
 import continueWidget from './src/continue.ts'
 import libraryWidget from './src/library.ts'
 import recentWidget from './src/recent.ts'
@@ -12,9 +13,10 @@ export default defineExtension({
   icon: 'smart_display',
   iconFile: 'icon.png',
   repository: 'satorusaka/haku-jellyfin',
-  version: '1.0.3',
-  haku: '0.2.0',
+  version: '1.1.0',
+  haku: '0.3.0',
   widgets: [watchingWidget, continueWidget, recentWidget, libraryWidget],
+  complications,
   capabilities: [watching, unfinished, added, library],
   settings: [
     { key: 'address', label: 'Jellyfin address', type: 'address' },
