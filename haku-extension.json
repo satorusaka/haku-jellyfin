@@ -5,7 +5,7 @@
   "description": "Who is watching, where you left off and what’s new, from your own Jellyfin.",
   "icon": "smart_display",
   "repository": "satorusaka/haku-jellyfin",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "compatibility": {
     "serverMajor": 1,
     "haku": "0.3.0"
@@ -30,7 +30,7 @@
     },
     {
       "path": "release/satorusaka.jellyfin.watching.widget.json",
-      "sha256": "486be5909ab76963950547226a266add4832c96976e1c0be7ec1983471396aff"
+      "sha256": "9223b21febea1414aae2b6a9763d930895394f7b322d664048c3414d8baeedd2"
     }
   ],
   "complications": [

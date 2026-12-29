@@ -13,7 +13,7 @@ export default defineExtension({
   icon: 'smart_display',
   iconFile: 'icon.png',
   repository: 'satorusaka/haku-jellyfin',
-  version: '1.1.0',
+  version: '1.2.0',
   haku: '0.3.0',
   widgets: [watchingWidget, continueWidget, recentWidget, libraryWidget],
   complications,

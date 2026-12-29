@@ -23,14 +23,14 @@ const streams = (one: (item: Item) => WidgetNode, air: number) => fitList(f('ite
 const idle = nothing('tv', 'Nobody is watching', f('server'), f('count'))
 const top = heading('smart_display', 'Now watching', f('server'), when(row(4, paint(icon('autorenew', undefined, 13), 'warn'), value(f('converting'), { unit: 'converting', typography: size(12), unitTypography: size(12) })), some(f('converting'))))
 
-const base = widget('satorusaka.jellyfin.watching', '1.0.1', 'Now watching', [watching], {
+const base = widget('satorusaka.jellyfin.watching', '1.1.0', 'Now watching', [watching], {
   '2x1': capsule(stack({ axis: 'horizontal', align: 'center', justify: 'start', gap: 12, fill: true }, icon('smart_display', undefined, 24),
     when(stack({ axis: 'vertical', align: 'start', gap: 0 }, stack({ axis: 'horizontal', align: 'baseline', gap: 4 }, value(f('count'), { typography: size(15, 'medium') }), name('watching', 15)), quiet(f('people'), 12, 'secondary')), someone),
     when(quiet('Nobody watching', 13, 'secondary'), is(f('count'), 0)))),
   '2x2': artwork(column(0, idle, when(spread(4, apart(6, caption('smart_display', undefined, f('server')), name(f('more'), 12)),
     lines(3, name(f('title'), 15), quiet(f('detail'), 11, 'secondary'), when(bar(f('percent'), 'white', 'track'), { field: f('percent'), present: true }))), someone)), { image: f('still'), fill: 'image', when: [someone] }),
   '4x2': column(0, idle, when(column(4, top, streams(small, 4)), someone)),
-  '4x4': column(0, idle, when(column(6, top, streams(large, 7)), someone)),
+  '4x3..4x6': column(0, idle, when(column(6, top, streams(large, 7)), someone)),
 }, settings, palette)
 
 const stream = (title: string, person: string, device: string, poster: number, percent: number, left: string, how: string, change: object = {}) =>

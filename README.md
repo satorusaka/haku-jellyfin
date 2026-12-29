@@ -4,7 +4,7 @@ A Haku extension that shows what your own [Jellyfin](https://jellyfin.org) is pl
 
 ![The widgets on a Haku display, with made-up titles](docs/widgets-dark.png)
 
-- **Now watching** (2×1, 2×2, 4×2, 4×4): everyone watching, with the title, person, device and time left. Amber means Jellyfin is converting (transcoding) the video for that device. Long lists scroll by themselves.
+- **Now watching** (2×1, 2×2, 4×2 to 4×6): everyone watching, with the title, person, device and time left. Amber means Jellyfin is converting (transcoding) the video for that device. Long lists scroll by themselves.
 - **Continue watching** (2×2, 4×2, 4×4): what one person hasn't finished, then their next episodes.
 - **Recently added** (2×2, 4×2, 4×4): the newest movies and shows that person may see.
 - **Media library** (2×2, 4×2): movies, shows, episodes and songs, what arrived this week, and free space on the media disk.
